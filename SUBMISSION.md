@@ -34,11 +34,11 @@ What I set out to build is not "AI auto-posts invoices into accounting," because
 - **OpenAI Responses API extractor** (`backend/ai_extractor.py`): `responses.parse` with strict Pydantic Structured Outputs (`ExtractedInvoice`), zero-fabrication prompt rules, token/cost tracking, and graceful error/refusal handling.
 - **Deterministic verification & matching** (`backend/date_utils.py`, `backend/supplier_matcher.py`, `backend/validator.py`): Wareki/Western date parser, RapidFuzz + registration-number supplier matcher, `accounting_api.py`-exact floored tax recalculation, and local+remote duplicate checks.
 - **Timeout-safe accounting integration** (`backend/accounting_client.py`, `backend/services.py`): `registration_attempts` tracking with `GET /invoices` reconciliation on timeout instead of blind `POST` retries.
-- **Automated tests**: 31 Pytest/Respx backend tests + 2 Vitest frontend calculation tests.
+- **Automated tests**: 50 Pytest/Respx backend tests + 2 Vitest frontend calculation tests.
 
 **What you left out, and why**
 
-- **Multi-user authentication & RBAC**: Single `actor` identifier (`accounting-staff`) instead of OAuth/SSO, to focus 12 hours on extraction accuracy, verification, and integration safety.
+- **Multi-user authentication & RBAC**: Single `actor` identifier (`accounting-staff`) instead of OAuth/SSO, to focus 8 hours on extraction accuracy, verification, and integration safety.
 - **Background job queue (Celery/Redis)**: Synchronous per-file processing keeps local Windows deployment to a single `python run.py` command without external brokers.
 - **Automatic vendor master creation / payment batch export**: Out of scope of the existing read-only partner master and `POST /invoices` API.
 
@@ -113,7 +113,7 @@ All 12 sample invoices were processed live via `gpt-4.1-mini` (`responses.parse`
   2. Monitor `audit_events` for high rates of `human_edited` overrides per supplier (indicating prompt/layout drift) and track `registration_uncertain` / `registration_failed` alerts.
   3. Require secondary review on invoices with `BANK_DETAIL_ALTERATION`, `NEGATIVE_LINE_AMOUNT`, or `PRINTED_TOTAL_MISMATCH` overrides.
 
-## 8. What you would do with another 12 hours
+## 8. What you would do with another 8 hours
 
 1. **Async background worker queue + SSE/WebSocket progress**: Move AI extraction out of the HTTP upload request into a persistent job queue with rate-limit backoff and live per-document progress updates for month-end batches.
 2. **Automated golden-set evaluation & prompt regression harness**: Run nightly/CI accuracy scoring across labeled Japanese invoices (field-level precision/recall on dates, line items, tax codes, and handwritten warnings) before changing models or prompts.

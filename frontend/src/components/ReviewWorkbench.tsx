@@ -224,7 +224,6 @@ export function ReviewWorkbench({
               )}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-              {invoice.ai_model && <span>Model: {invoice.ai_model}</span>}
               {invoice.overall_confidence !== null && (
                 <span>Confidence: {Math.round(invoice.overall_confidence * 100)}%</span>
               )}

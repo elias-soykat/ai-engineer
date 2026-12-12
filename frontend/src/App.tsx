@@ -206,20 +206,9 @@ export function App() {
                   : "Offline"}
               </span>
 
-              <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${
-                  health.openai_configured
-                    ? "border-slate-200 bg-slate-50 text-slate-700"
-                    : "border-amber-300 bg-amber-50 text-amber-800"
-                }`}
-              >
-                {health.openai_configured ? `${health.openai_model}` : "OpenAI Key Missing"}
-              </span>
-
-              {health.database_backend === "neon-postgres" && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
-                  Neon{health.neon_branch ? ` (${health.neon_branch})` : ""}
-                  {health.object_storage?.enabled ? " + S3" : ""}
+              {!health.openai_configured && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
+                  OpenAI Key Missing
                 </span>
               )}
             </>
