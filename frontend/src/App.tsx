@@ -14,6 +14,7 @@ import { AccountingLedgerModal } from "./components/AccountingLedgerModal";
 import { DocumentViewer } from "./components/DocumentViewer";
 import { InvoiceListSidebar } from "./components/InvoiceListSidebar";
 import { ReviewWorkbench } from "./components/ReviewWorkbench";
+import { WorkspaceSkeleton } from "./components/Skeletons";
 import type {
   AccountingLedgerRecord,
   HealthStatus,
@@ -32,6 +33,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [loadingDetail, setLoadingDetail] = useState(false);
   const [banner, setBanner] = useState<{ type: "error" | "success"; text: string } | null>(null);
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [ledgerRecords, setLedgerRecords] = useState<AccountingLedgerRecord[]>([]);
@@ -76,11 +78,14 @@ export function App() {
 
   const handleSelectInvoice = async (id: string) => {
     setSelectedId(id);
+    setLoadingDetail(true);
     try {
       const detail = await api.getInvoice(id);
       setSelectedInvoice(detail);
     } catch (err) {
       setBanner({ type: "error", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setLoadingDetail(false);
     }
   };
 
@@ -180,11 +185,17 @@ export function App() {
               Sample Trading Co. · Invoice Intake Automation
             </h1>
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
-              <span>Queue: {invoices.length}</span>
-              <span className="text-amber-700 font-medium">Review: {needsReviewCount}</span>
-              <span className="text-indigo-700 font-medium">Ready/Approved: {readyCount}</span>
-              <span className="text-emerald-700 font-medium">Registered: {registeredCount}</span>
-              <span>AI Cost: ${totalCost.toFixed(4)}</span>
+              {initialLoading ? (
+                <span className="inline-block h-3.5 w-56 animate-pulse rounded bg-slate-200" />
+              ) : (
+                <>
+                  <span>Queue: {invoices.length}</span>
+                  <span className="text-amber-700 font-medium">Review: {needsReviewCount}</span>
+                  <span className="text-indigo-700 font-medium">Ready/Approved: {readyCount}</span>
+                  <span className="text-emerald-700 font-medium">Registered: {registeredCount}</span>
+                  <span>AI Cost: ${totalCost.toFixed(4)}</span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -220,19 +231,6 @@ export function App() {
           >
             <BookOpen className="h-3.5 w-3.5" />
             Accounting Ledger
-          </button>
-
-          <button
-            onClick={handleImportSamples}
-            disabled={busyAction !== null}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
-          >
-            {busyAction === "import_samples" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <FolderInput className="h-3.5 w-3.5" />
-            )}
-            Import 12 Samples
           </button>
 
           <input
@@ -285,6 +283,7 @@ export function App() {
       <main className="flex min-h-0 flex-1 overflow-hidden">
         <InvoiceListSidebar
           invoices={invoices}
+          loading={initialLoading}
           selectedId={selectedId}
           onSelect={handleSelectInvoice}
           filterStatus={filterStatus}
@@ -293,8 +292,14 @@ export function App() {
           onSearchQueryChange={setSearchQuery}
         />
 
-        {selectedInvoice ? (
-          <>
+        {initialLoading || busyAction === "import_samples" || (busyAction === "upload" && !selectedInvoice) ? (
+          <WorkspaceSkeleton />
+        ) : selectedInvoice ? (
+          <div
+            className={`flex min-w-0 flex-1 transition-opacity duration-150 ${
+              loadingDetail ? "opacity-65 pointer-events-none" : "opacity-100"
+            }`}
+          >
             <DocumentViewer invoice={selectedInvoice} />
             <ReviewWorkbench
               invoice={selectedInvoice}
@@ -350,11 +355,6 @@ export function App() {
                 )
               }
             />
-          </>
-        ) : initialLoading ? (
-          <div className="flex flex-1 items-center justify-center text-sm text-slate-500">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-600" />
-            Loading invoices...
           </div>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center p-10 text-center">

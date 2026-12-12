@@ -65,7 +65,7 @@ python run.py
 
 Then open **http://127.0.0.1:8000** in your browser. If you run the Vite dev server separately (`cd frontend && npm run dev` on `:5173`), keep `python run.py` running in another terminal so `/api/*` proxy requests reach port `8000`.
 
-Click **Import 12 Samples** in the top bar (or upload individual PDF/JPG files) to run ingestion, AI extraction, deterministic validation, supplier matching, and duplicate detection.
+Click **Import 12 Samples** on the empty-state screen (or use **Upload Invoices** in the top bar for individual PDF/JPG files) to run ingestion, AI extraction, deterministic validation, supplier matching, and duplicate detection.
 
 > Note: `accounting_api.py` stores registered invoices in memory only. Restarting `run.py` resets the accounting API ledger unless it was already running separately.
 

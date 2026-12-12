@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import type { AccountingLedgerRecord } from "../types";
 import { formatJPY } from "../utils/calculations";
+import { LedgerTableSkeleton } from "./Skeletons";
 
 interface Props {
   open: boolean;
@@ -35,7 +36,7 @@ export function AccountingLedgerModal({ open, onClose, records, loading }: Props
 
         <div className="flex-1 overflow-auto p-5">
           {loading ? (
-            <div className="py-12 text-center text-sm text-slate-500">Loading ledger...</div>
+            <LedgerTableSkeleton />
           ) : records.length === 0 ? (
             <div className="py-12 text-center text-sm text-slate-500">
               No invoices registered in the accounting system yet.

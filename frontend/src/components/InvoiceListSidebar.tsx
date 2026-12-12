@@ -1,10 +1,12 @@
 import { Copy, FileText, PenTool, Search } from "lucide-react";
 import type { InvoiceSummary } from "../types";
 import { formatJPY } from "../utils/calculations";
+import { SidebarSkeleton } from "./Skeletons";
 import { StatusBadge } from "./StatusBadge";
 
 interface Props {
   invoices: InvoiceSummary[];
+  loading?: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
   filterStatus: string;
@@ -24,6 +26,7 @@ const FILTER_TABS = [
 
 export function InvoiceListSidebar({
   invoices,
+  loading = false,
   selectedId,
   onSelect,
   filterStatus,
@@ -93,7 +96,9 @@ export function InvoiceListSidebar({
       </div>
 
       <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
-        {filtered.length === 0 ? (
+        {loading ? (
+          <SidebarSkeleton />
+        ) : filtered.length === 0 ? (
           <div className="p-6 text-center text-sm text-slate-500">
             No invoices match the current filter.
           </div>
