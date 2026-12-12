@@ -1,7 +1,7 @@
 # Take-Home Assignment: Automating Invoice Intake
 
 **Position:** AI Agent Engineer
-**Expected effort:** 8 hours
+**Expected effort:** 12 hours
 **Deadline:** 1 week from the day you receive this
 
 Everything you need is in this folder: this document and the sample invoices.
@@ -233,9 +233,9 @@ subtotal for that code, rounded down**.
 
 ## 6. Constraints
 
-- **The expected effort is 8 hours, and you will not finish everything in 8 hours.**
+- **The expected effort is 12 hours, and you will not finish everything in 12 hours.**
   That is intentional. Tell us what you cut and why, in section 3 of your submission.
-  We rate a submission that explains its priorities within 8 hours **higher** than one
+  We rate a submission that explains its priorities within 12 hours **higher** than one
   that implements every feature by spending far more time.
 - The deadline is one week from the day you receive this.
 - Python or TypeScript is preferred. If you choose something else, explain why.
@@ -307,7 +307,7 @@ Write those down in section 2 of your submission instead.
 
 ## 3. Scoping decisions
 
-> This assignment does not fit in 8 hours. What did you include, what did you cut,
+> This assignment does not fit in 12 hours. What did you include, what did you cut,
 > and why in that order?
 
 **What you built**
@@ -352,7 +352,7 @@ Write those down in section 2 of your submission instead.
 - **Where this breaks first**:
 - **How you would find out if something was registered incorrectly**:
 
-## 8. What you would do with another 8 hours
+## 8. What you would do with another 12 hours
 
 > Up to three items, in priority order, and why that order.
 
