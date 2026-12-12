@@ -1,6 +1,7 @@
 """AI invoice extraction using OpenAI Responses API with Pydantic Structured Outputs."""
 
 import base64
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 import time
@@ -74,7 +75,7 @@ class InvoiceExtractor(Protocol):
 
     def extract(
         self,
-        rendered_page_paths: list[Path],
+        rendered_pages: Sequence[Path | bytes],
         extracted_text: str | None = None,
     ) -> ExtractionResult:
         """Extract structured invoice data from rendered page images and optional PDF text."""
@@ -87,8 +88,9 @@ def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int) -> floa
     return round((input_tokens * in_price + output_tokens * out_price) / 1_000_000.0, 6)
 
 
-def _encode_image_data_url(image_path: Path) -> str:
-    encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
+def _encode_image_data_url(image_input: Path | bytes) -> str:
+    raw = image_input if isinstance(image_input, (bytes, bytearray)) else image_input.read_bytes()
+    encoded = base64.b64encode(raw).decode("ascii")
     return f"data:image/png;base64,{encoded}"
 
 
@@ -111,10 +113,10 @@ class OpenAIResponsesExtractor:
 
     def extract(
         self,
-        rendered_page_paths: list[Path],
+        rendered_pages: Sequence[Path | bytes],
         extracted_text: str | None = None,
     ) -> ExtractionResult:
-        if not rendered_page_paths:
+        if not rendered_pages:
             raise ExtractionError("No rendered invoice pages available for extraction.")
 
         client = self._get_client()
@@ -122,7 +124,7 @@ class OpenAIResponsesExtractor:
             {
                 "type": "input_text",
                 "text": (
-                    f"Extract all invoice fields from this {len(rendered_page_paths)}-page document. "
+                    f"Extract all invoice fields from this {len(rendered_pages)}-page document. "
                     "Follow the schema and rules strictly."
                 ),
             }
@@ -136,11 +138,11 @@ class OpenAIResponsesExtractor:
                 }
             )
 
-        for page_path in rendered_page_paths:
+        for page in rendered_pages:
             user_content.append(
                 {
                     "type": "input_image",
-                    "image_url": _encode_image_data_url(page_path),
+                    "image_url": _encode_image_data_url(page),
                     "detail": "high",
                 }
             )

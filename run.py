@@ -8,6 +8,30 @@ import sys
 import time
 from urllib.parse import urlparse
 
+
+def _ensure_venv() -> None:
+    """Re-exec with local .venv interpreter if invoked from global Python without deps."""
+    root = Path(__file__).resolve().parent
+    venv_python = (
+        root / ".venv" / "Scripts" / "python.exe"
+        if os.name == "nt"
+        else root / ".venv" / "bin" / "python"
+    )
+    if not venv_python.exists():
+        return
+    try:
+        current = Path(sys.executable).resolve()
+        target = venv_python.resolve()
+    except OSError:
+        return
+    if current != target and os.environ.get("INVOICE_INTAKE_REEXEC") != "1":
+        env = dict(os.environ, INVOICE_INTAKE_REEXEC="1")
+        completed = subprocess.run([str(target), str(Path(__file__).resolve()), *sys.argv[1:]], env=env)
+        raise SystemExit(completed.returncode)
+
+
+_ensure_venv()
+
 import httpx
 import uvicorn
 

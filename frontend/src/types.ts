@@ -158,6 +158,13 @@ export interface HealthStatus {
   status: string;
   openai_configured: boolean;
   openai_model: string;
+  database_backend?: string;
+  neon_branch?: string | null;
+  object_storage?: {
+    enabled: boolean;
+    bucket: string | null;
+    region: string | null;
+  };
   accounting_api: {
     reachable: boolean;
     registered_invoices: number | null;

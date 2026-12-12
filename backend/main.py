@@ -1,12 +1,14 @@
 """FastAPI application for AI-powered Japanese invoice intake and accounting registration."""
 
 from contextlib import asynccontextmanager
+import mimetypes
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -16,6 +18,7 @@ from backend.ai_extractor import InvoiceExtractor, OpenAIResponsesExtractor
 from backend.config import BASE_DIR, Settings, get_settings
 from backend.db import get_db, init_db
 from backend.models import InvoiceRecord
+from backend.storage import StorageBackend, get_storage
 from backend.schemas import (
     ApprovalRequest,
     InvoiceDetailDTO,
@@ -47,6 +50,10 @@ def get_accounting_client(settings: Annotated[Settings, Depends(get_settings)]) 
 
 def get_extractor(settings: Annotated[Settings, Depends(get_settings)]) -> InvoiceExtractor:
     return OpenAIResponsesExtractor(settings)
+
+
+def get_storage_backend(settings: Annotated[Settings, Depends(get_settings)]) -> StorageBackend:
+    return get_storage(settings)
 
 
 @asynccontextmanager
@@ -109,6 +116,13 @@ def api_health(
         "status": "ok",
         "openai_configured": openai_configured,
         "openai_model": settings.openai_model,
+        "database_backend": "neon-postgres" if settings.is_postgres else "sqlite",
+        "neon_branch": settings.neon_branch or None,
+        "object_storage": {
+            "enabled": settings.is_object_storage_configured,
+            "bucket": settings.neon_storage_bucket if settings.is_object_storage_configured else None,
+            "region": settings.aws_region if settings.is_object_storage_configured else None,
+        },
         "accounting_api": accounting_status,
     }
 
@@ -166,6 +180,7 @@ async def api_upload_invoices(
     settings: Annotated[Settings, Depends(get_settings)],
     extractor: Annotated[InvoiceExtractor, Depends(get_extractor)],
     accounting_client: Annotated[AccountingClient, Depends(get_accounting_client)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
     actor: str = Query(default="accounting-staff"),
 ):
     if not files:
@@ -184,6 +199,7 @@ async def api_upload_invoices(
                 settings=settings,
                 extractor=extractor,
                 accounting_client=accounting_client,
+                storage=storage,
                 actor=actor,
             )
         except ValueError as exc:
@@ -198,6 +214,7 @@ def api_import_samples(
     settings: Annotated[Settings, Depends(get_settings)],
     extractor: Annotated[InvoiceExtractor, Depends(get_extractor)],
     accounting_client: Annotated[AccountingClient, Depends(get_accounting_client)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
     skip_existing: bool = Query(default=True),
 ):
     sample_dir = settings.sample_invoices_dir
@@ -223,6 +240,7 @@ def api_import_samples(
             settings=settings,
             extractor=extractor,
             accounting_client=accounting_client,
+            storage=storage,
             actor="sample-importer",
         )
         imported.append(to_detail_dto(record))
@@ -242,26 +260,37 @@ def api_get_invoice_page(
     invoice_id: str,
     page_num: int,
     db: Annotated[Session, Depends(get_db)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
 ):
     invoice = get_invoice_or_404(db, invoice_id)
     if page_num < 1 or page_num > len(invoice.rendered_page_paths):
         raise HTTPException(status_code=404, detail=f"Page {page_num} not found.")
-    page_path = Path(invoice.rendered_page_paths[page_num - 1])
-    if not page_path.exists():
-        raise HTTPException(status_code=404, detail="Rendered page image missing on disk.")
-    return FileResponse(page_path, media_type="image/png")
+    ref = invoice.rendered_page_paths[page_num - 1]
+    try:
+        data = storage.get_bytes(ref)
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail=f"Rendered page missing: {exc}") from exc
+    return Response(content=data, media_type="image/png")
 
 
 @app.get("/api/invoices/{invoice_id}/original")
 def api_get_original_file(
     invoice_id: str,
     db: Annotated[Session, Depends(get_db)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
 ):
     invoice = get_invoice_or_404(db, invoice_id)
-    file_path = Path(invoice.stored_file_path)
-    if not file_path.exists():
-        raise HTTPException(status_code=404, detail="Original invoice file missing on disk.")
-    return FileResponse(file_path, filename=invoice.source_filename)
+    try:
+        data = storage.get_bytes(invoice.stored_file_path)
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail=f"Original invoice file missing: {exc}") from exc
+    media_type = mimetypes.guess_type(invoice.source_filename)[0] or "application/octet-stream"
+    encoded_name = quote(invoice.source_filename)
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Content-Disposition": f"inline; filename*=UTF-8''{encoded_name}"},
+    )
 
 
 @app.patch("/api/invoices/{invoice_id}", response_model=InvoiceDetailDTO)
@@ -279,12 +308,20 @@ def api_update_invoice(
 def api_reprocess_invoice(
     invoice_id: str,
     db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
     extractor: Annotated[InvoiceExtractor, Depends(get_extractor)],
     accounting_client: Annotated[AccountingClient, Depends(get_accounting_client)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
     actor: str = Query(default="accounting-staff"),
 ):
     record = reprocess_invoice(
-        db, invoice_id, extractor=extractor, accounting_client=accounting_client, actor=actor
+        db,
+        invoice_id,
+        settings=settings,
+        extractor=extractor,
+        accounting_client=accounting_client,
+        storage=storage,
+        actor=actor,
     )
     return to_detail_dto(record)
 
@@ -374,12 +411,18 @@ def api_reconcile_registration(
 def api_delete_invoice(
     invoice_id: str,
     db: Annotated[Session, Depends(get_db)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
 ):
     invoice = get_invoice_or_404(db, invoice_id)
     if invoice.status == "registered":
         raise BusinessRuleError("Cannot delete a registered invoice.", 409)
+    refs = [invoice.stored_file_path, *list(invoice.rendered_page_paths or [])]
     db.delete(invoice)
     db.commit()
+    try:
+        storage.delete_refs(refs)
+    except Exception:
+        pass
     return {"deleted": invoice_id}
 
 

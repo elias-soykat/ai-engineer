@@ -2,12 +2,15 @@
 
 from dataclasses import dataclass
 import hashlib
+from io import BytesIO
+import mimetypes
 from pathlib import Path
 import re
 import pymupdf
 from PIL import Image, ImageOps
 
 from backend.config import Settings
+from backend.storage import StorageBackend, get_storage
 
 
 SUPPORTED_PDF_EXTS = {".pdf"}
@@ -23,9 +26,10 @@ class IngestedDocument:
     source_filename: str
     source_type: str  # pdf_text | pdf_scanned | pdf_mixed | image
     file_sha256: str
-    stored_file_path: Path
+    stored_file_ref: str
     page_count: int
-    rendered_page_paths: list[Path]
+    rendered_page_refs: list[str]
+    rendered_page_bytes: list[bytes]
     extracted_text: str | None
 
 
@@ -59,14 +63,21 @@ def _prepare_pil_image(img: Image.Image) -> Image.Image:
     return img
 
 
+def _encode_png(img: Image.Image) -> bytes:
+    buf = BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
 def ingest_bytes(
     invoice_id: str,
     filename: str,
     content: bytes,
     settings: Settings,
+    storage: StorageBackend | None = None,
 ) -> IngestedDocument:
-    """Persist original document bytes and produce rendered PNG pages + extracted PDF text."""
-    settings.ensure_directories()
+    """Persist original document bytes to storage and produce rendered PNG pages + PDF text."""
+    store = storage or get_storage(settings)
     safe_name = sanitize_filename(filename)
     ext = Path(safe_name).suffix.lower()
     if ext not in SUPPORTED_PDF_EXTS and ext not in SUPPORTED_IMAGE_EXTS:
@@ -75,10 +86,15 @@ def ingest_bytes(
         )
 
     file_sha256 = compute_sha256(content)
-    stored_path = settings.upload_dir / f"{invoice_id}_{safe_name}"
-    stored_path.write_bytes(content)
+    content_type = mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
+    stored_ref = store.put_bytes(
+        f"invoices/{invoice_id}/original/{safe_name}",
+        content,
+        content_type=content_type,
+    )
 
-    rendered_paths: list[Path] = []
+    rendered_refs: list[str] = []
+    rendered_bytes: list[bytes] = []
 
     if ext in SUPPORTED_PDF_EXTS:
         doc = pymupdf.open(stream=content, filetype="pdf")
@@ -101,10 +117,14 @@ def ingest_bytes(
 
                 pix = page.get_pixmap(matrix=matrix, alpha=False)
                 img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                img = _prepare_pil_image(img)
-                out_path = settings.rendered_dir / f"{invoice_id}_page_{idx}.png"
-                img.save(out_path, format="PNG", optimize=True)
-                rendered_paths.append(out_path)
+                png_data = _encode_png(_prepare_pil_image(img))
+                ref = store.put_bytes(
+                    f"invoices/{invoice_id}/pages/page_{idx}.png",
+                    png_data,
+                    content_type="image/png",
+                )
+                rendered_refs.append(ref)
+                rendered_bytes.append(png_data)
 
             if pages_with_text == page_count:
                 source_type = "pdf_text"
@@ -117,11 +137,15 @@ def ingest_bytes(
         finally:
             doc.close()
     else:
-        with Image.open(stored_path) as raw_img:
-            img = _prepare_pil_image(raw_img)
-            out_path = settings.rendered_dir / f"{invoice_id}_page_1.png"
-            img.save(out_path, format="PNG", optimize=True)
-            rendered_paths.append(out_path)
+        with Image.open(BytesIO(content)) as raw_img:
+            png_data = _encode_png(_prepare_pil_image(raw_img))
+            ref = store.put_bytes(
+                f"invoices/{invoice_id}/pages/page_1.png",
+                png_data,
+                content_type="image/png",
+            )
+            rendered_refs.append(ref)
+            rendered_bytes.append(png_data)
         page_count = 1
         source_type = "image"
         extracted_text = None
@@ -130,8 +154,9 @@ def ingest_bytes(
         source_filename=Path(filename).name,
         source_type=source_type,
         file_sha256=file_sha256,
-        stored_file_path=stored_path,
+        stored_file_ref=stored_ref,
         page_count=page_count,
-        rendered_page_paths=rendered_paths,
+        rendered_page_refs=rendered_refs,
+        rendered_page_bytes=rendered_bytes,
         extracted_text=extracted_text,
     )

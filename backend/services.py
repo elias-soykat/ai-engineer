@@ -18,6 +18,7 @@ from backend.ai_extractor import ExtractionError, InvoiceExtractor
 from backend.config import Settings
 from backend.date_utils import parse_japanese_date
 from backend.ingestion import ingest_bytes
+from backend.storage import StorageBackend, get_storage
 from backend.models import (
     AuditEventRecord,
     InvoiceLineRecord,
@@ -360,20 +361,22 @@ def import_and_process_invoice(
     settings: Settings,
     extractor: InvoiceExtractor,
     accounting_client: AccountingClient,
+    storage: StorageBackend | None = None,
     actor: str = "accounting-staff",
 ) -> InvoiceRecord:
     """Ingest a file, run AI extraction, run deterministic validation, and persist audit trail."""
     invoice_id = str(uuid.uuid4())
-    ingested = ingest_bytes(invoice_id, filename, content, settings)
+    store = storage or get_storage(settings)
+    ingested = ingest_bytes(invoice_id, filename, content, settings, storage=store)
 
     invoice = InvoiceRecord(
         id=invoice_id,
         source_filename=ingested.source_filename,
         source_type=ingested.source_type,
         file_sha256=ingested.file_sha256,
-        stored_file_path=str(ingested.stored_file_path),
+        stored_file_path=ingested.stored_file_ref,
         page_count=ingested.page_count,
-        rendered_page_paths=[str(p) for p in ingested.rendered_page_paths],
+        rendered_page_paths=ingested.rendered_page_refs,
         extracted_text=ingested.extracted_text,
         status="processing",
     )
@@ -386,11 +389,15 @@ def import_and_process_invoice(
         "uploaded",
         actor,
         f"Uploaded '{ingested.source_filename}' ({ingested.source_type}, {ingested.page_count} page(s)).",
-        {"file_sha256": ingested.file_sha256, "source_type": ingested.source_type},
+        {
+            "file_sha256": ingested.file_sha256,
+            "source_type": ingested.source_type,
+            "storage_ref": ingested.stored_file_ref,
+        },
     )
 
     try:
-        extraction = extractor.extract(ingested.rendered_page_paths, ingested.extracted_text)
+        extraction = extractor.extract(ingested.rendered_page_bytes, ingested.extracted_text)
     except ExtractionError as exc:
         invoice.status = "failed"
         invoice.extraction_error = str(exc)
@@ -462,8 +469,10 @@ def reprocess_invoice(
     db: Session,
     invoice_id: str,
     *,
+    settings: Settings,
     extractor: InvoiceExtractor,
     accounting_client: AccountingClient,
+    storage: StorageBackend | None = None,
     actor: str = "accounting-staff",
 ) -> InvoiceRecord:
     """Re-run AI extraction and validation on an existing uploaded document."""
@@ -471,9 +480,10 @@ def reprocess_invoice(
     if invoice.status in ("registered", "registration_uncertain"):
         raise BusinessRuleError("Cannot reprocess a registered or pending-reconciliation invoice.", 409)
 
-    page_paths = [Path(p) for p in invoice.rendered_page_paths]
+    store = storage or get_storage(settings)
+    page_bytes = [store.get_bytes(ref) for ref in invoice.rendered_page_paths]
     try:
-        extraction = extractor.extract(page_paths, invoice.extracted_text)
+        extraction = extractor.extract(page_bytes, invoice.extracted_text)
     except ExtractionError as exc:
         invoice.status = "failed"
         invoice.extraction_error = str(exc)

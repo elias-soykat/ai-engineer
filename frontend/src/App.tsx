@@ -212,6 +212,13 @@ export function App() {
               >
                 {health.openai_configured ? `${health.openai_model}` : "OpenAI Key Missing"}
               </span>
+
+              {health.database_backend === "neon-postgres" && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
+                  Neon{health.neon_branch ? ` (${health.neon_branch})` : ""}
+                  {health.object_storage?.enabled ? " + S3" : ""}
+                </span>
+              )}
             </>
           )}
 

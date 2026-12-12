@@ -53,10 +53,12 @@ OPENAI_MODEL=gpt-4.1-mini
 Run the entire stack (`accounting_api.py` on port `8080` + FastAPI backend and built React UI on port `8000`):
 
 ```powershell
-.\.venv\Scripts\python.exe run.py
+python run.py
 ```
 
-Then open **http://127.0.0.1:8000** in your browser.
+(`run.py` automatically delegates to `.venv\Scripts\python.exe` if invoked from an unactivated shell.)
+
+Then open **http://127.0.0.1:8000** in your browser. If you run the Vite dev server separately (`cd frontend && npm run dev` on `:5173`), keep `python run.py` running in another terminal so `/api/*` proxy requests reach port `8000`.
 
 Click **Import 12 Samples** in the top bar (or upload individual PDF/JPG files) to run ingestion, AI extraction, deterministic validation, supplier matching, and duplicate detection.
 

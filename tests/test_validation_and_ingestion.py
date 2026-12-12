@@ -14,8 +14,8 @@ class TestDocumentIngestion:
         doc = ingest_bytes("inv-02", pdf_path.name, pdf_path.read_bytes(), test_settings)
         assert doc.source_type == "pdf_text"
         assert doc.page_count == 2
-        assert len(doc.rendered_page_paths) == 2
-        assert all(p.exists() for p in doc.rendered_page_paths)
+        assert len(doc.rendered_page_refs) == 2
+        assert all(Path(p).exists() for p in doc.rendered_page_refs)
         assert doc.extracted_text is not None
         assert "OSK-26-0112" in doc.extracted_text
         assert "No.026" in doc.extracted_text
@@ -25,15 +25,15 @@ class TestDocumentIngestion:
         doc = ingest_bytes("inv-09", pdf_path.name, pdf_path.read_bytes(), test_settings)
         assert doc.source_type == "pdf_scanned"
         assert doc.page_count == 1
-        assert len(doc.rendered_page_paths) == 1
-        assert doc.rendered_page_paths[0].exists()
+        assert len(doc.rendered_page_refs) == 1
+        assert Path(doc.rendered_page_refs[0]).exists()
 
     def test_ingests_scanned_jpg_image(self, test_settings: Settings):
         jpg_path = BASE_DIR / "invoices" / "invoice_08.jpg"
         doc = ingest_bytes("inv-08", jpg_path.name, jpg_path.read_bytes(), test_settings)
         assert doc.source_type == "image"
         assert doc.page_count == 1
-        assert doc.rendered_page_paths[0].exists()
+        assert Path(doc.rendered_page_refs[0]).exists()
 
     def test_sanitize_filename_preserves_extension_for_japanese_names(self):
         assert sanitize_filename("請求書.pdf") == "invoice.pdf"

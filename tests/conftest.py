@@ -11,9 +11,10 @@ from backend.accounting_client import AccountingClient
 from backend.ai_extractor import ExtractionError, ExtractionResult
 from backend.config import Settings
 from backend.db import Base, create_db_engine
-from backend.main import app, get_accounting_client, get_extractor
+from backend.main import app, get_accounting_client, get_extractor, get_storage_backend
 from backend.db import get_db
 from backend.schemas import ExtractedInvoice, PartnerInfo
+from backend.storage import get_storage
 
 
 SAMPLE_PARTNERS = [
@@ -80,6 +81,10 @@ def test_settings(tmp_path: Path) -> Settings:
         accounting_api_url="http://accounting.test",
         accounting_api_key="demo-key-1234",
         database_url=f"sqlite:///{db_path.as_posix()}",
+        database_url_unpooled="",
+        aws_access_key_id="",
+        aws_secret_access_key="",
+        aws_endpoint_url_s3="",
         upload_dir=tmp_path / "uploads",
         rendered_dir=tmp_path / "rendered",
     )
@@ -109,6 +114,7 @@ def api_client_factory(test_settings: Settings, db_session: Session):
         app.dependency_overrides[get_db] = _override_db
         app.dependency_overrides[get_extractor] = lambda: extractor
         app.dependency_overrides[get_accounting_client] = lambda: AccountingClient(test_settings)
+        app.dependency_overrides[get_storage_backend] = lambda: get_storage(test_settings)
         from backend.config import get_settings as _orig_get_settings
 
         app.dependency_overrides[_orig_get_settings] = lambda: test_settings
