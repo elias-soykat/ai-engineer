@@ -29,7 +29,7 @@ What I set out to build is not "AI auto-posts invoices into accounting," because
 
 **What you built**
 
-- **Full-stack review workbench** (FastAPI + SQLite + React/TypeScript/Tailwind): split-pane UI with multi-page document viewer, editable header/line items, live deterministic recalculation, supplier matcher selector, duplicate alerts, accounting payload/response inspector, and immutable audit trail.
+- **Full-stack review workbench** (FastAPI + SQLite/Postgres + React/TypeScript/Tailwind): split-pane UI with multi-page document viewer, editable header/line items, live deterministic recalculation, supplier matcher selector, duplicate alerts, accounting payload/response inspector, and immutable audit trail.
 - **Ingestion pipeline** (`backend/ingestion.py`): PyMuPDF multi-page text extraction + 200 DPI PNG rendering + Pillow EXIF orientation/resizing so both text-layer PDFs (including non-embedded Japanese CID fonts) and scanned PDFs/JPGs are handled uniformly.
 - **OpenAI Responses API extractor** (`backend/ai_extractor.py`): `responses.parse` with strict Pydantic Structured Outputs (`ExtractedInvoice`), zero-fabrication prompt rules, token/cost tracking, and graceful error/refusal handling.
 - **Deterministic verification & matching** (`backend/date_utils.py`, `backend/supplier_matcher.py`, `backend/validator.py`): Wareki/Western date parser, RapidFuzz + registration-number supplier matcher, `accounting_api.py`-exact floored tax recalculation, and local+remote duplicate checks.
@@ -102,7 +102,7 @@ All 12 sample invoices were processed live via `gpt-4.1-mini` (`responses.parse`
 ## 7. Cost, limits, and risk in production
 
 - **Cost per invoice**: Observed across the 12 sample invoices using `gpt-4.1-mini` (`$0.40`/1M input tokens, `$1.60`/1M output tokens): **`$0.0325` total (`$0.032537`) / `$0.00271` average per invoice** (ranging from `$0.00222` for a 1-page scan to `$0.00552` for the 2-page 26-line `invoice_02.pdf`).
-- **Monthly cost at 1,000 invoices per month**: **~\$2.71 / month** in OpenAI API spend (assuming a similar mix of 1–2 page invoices).
+- **Monthly cost at 1,000 invoices per month**: **`~$2.71 / month`** in OpenAI API spend (assuming a similar mix of 1–2 page invoices).
 - **Processing time per invoice**: Observed **`8.89s` average** across the 12 invoices (`6.23s`–`10.80s` for 1-page invoices, `19.88s` for 2-page 26-line `invoice_02.pdf`). Local accounting API validation/reconciliation against `accounting_api.py` runs in milliseconds once configured to use `127.0.0.1` (avoiding Windows IPv6 `localhost` fallback delays). Note: faint blue office stamps (`受領 1/20 経理` on `invoice_04.jpg`, `至急` on `invoice_08.jpg`) were not consistently flagged as handwriting, so human visual review remains essential.
 - **Where this breaks first**:
   1. **Synchronous HTTP uploads** at month-end spikes (50+ invoices uploaded simultaneously) will hit browser/request timeouts and OpenAI rate limits (`429`).
