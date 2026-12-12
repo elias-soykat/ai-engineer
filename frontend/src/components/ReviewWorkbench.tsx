@@ -667,10 +667,10 @@ export function ReviewWorkbench({
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50/50 text-left text-[11px] font-semibold text-slate-500">
                       <th className="px-2.5 py-2 w-8">#</th>
-                      <th className="px-2 py-2 min-w-[180px]">Description</th>
-                      <th className="px-2 py-2 w-16">Qty</th>
-                      <th className="px-2 py-2 w-20">Unit</th>
-                      <th className="px-2 py-2 w-24">Unit Price</th>
+                      <th className="px-2 py-2 min-w-[160px]">Description</th>
+                      <th className="px-2 py-2 w-20 min-w-[80px]">Qty</th>
+                      <th className="px-2 py-2 w-16">Unit</th>
+                      <th className="px-2 py-2 w-24 min-w-[92px]">Unit Price</th>
                       <th className="px-2 py-2 w-28 min-w-[104px]">Tax</th>
                       <th className="px-2 py-2 w-28 text-right">Amount (¥)</th>
                       {!isLocked && <th className="px-2 py-2 w-8" />}

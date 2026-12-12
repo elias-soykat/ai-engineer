@@ -3,7 +3,7 @@
 - Name: Elias Soykat
 - Submission date (YYYY-MM-DD): 2026-12-12
 - Hours actually spent: 10
-- Repository / how to run it: `python run.py` (see `README.md` for setup)
+- Repository / how to run it: `https://github.com/elias-soykat/ai-engineer` — `python run.py` (see `README.md` for setup)
 
 ## 1. Understanding the request
 
