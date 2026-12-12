@@ -92,3 +92,23 @@ npm run build
 - **No fabricated data**: Missing fields (such as `unit` or unregistered suppliers) remain `null` and block approval until resolved by a human reviewer.
 - **Immutable AI snapshot & audit trail**: Raw AI JSON and line snapshots are stored separately from human edits, with full `before`/`after` field diffs logged in `audit_events`.
 - **Timeout-safe registration**: `POST /invoices` timeouts mark the invoice `registration_uncertain` and block blind retries until reconciled via `GET /invoices`.
+
+## Demo Screenshots
+
+1. **Discount (`△ 30,000`) detection & registered invoice (`invoice_12.jpg` -> `ACC-0009`):**  
+   ![invoice_12.jpg registered with negative discount warning](docs/screenshots/01_invoice_12_negative_discount_registered.png)
+
+2. **Handwritten bank detail alteration gate & mixed 8%/10% tax (`invoice_08.jpg` -> `ACC-0002`):**  
+   ![invoice_08.jpg handwriting and bank alteration verification](docs/screenshots/02_invoice_08_handwriting_bank_alteration.png)
+
+3. **Cross-format duplicate blocking (`invoice_07.jpg` matching `invoice_01.pdf`):**  
+   ![invoice_07.jpg blocked as duplicate](docs/screenshots/03_invoice_07_duplicate_blocked.png)
+
+4. **Scanned PDF & +1 JPY rounding mismatch blocking (`invoice_09.pdf` rejected):**  
+   ![invoice_09.pdf rejected for printed total mismatch](docs/screenshots/04_invoice_09_rounding_mismatch_rejected.png)
+
+5. **Unregistered supplier blocking (`invoice_10.jpg` `PARTNER_UNMATCHED`):**  
+   ![invoice_10.jpg blocked for unregistered supplier](docs/screenshots/05_invoice_10_unregistered_supplier_blocked.png)
+
+6. **Live Accounting System Ledger (`GET /invoices` showing `ACC-0001`–`ACC-0009`):**  
+   ![Accounting Ledger modal with 9 registered invoices](docs/screenshots/06_accounting_ledger_registered.png)
