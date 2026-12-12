@@ -5,7 +5,6 @@ from datetime import date
 import math
 import re
 
-from backend.date_utils import parse_japanese_date
 from backend.schemas import DuplicateMatch, PartnerInfo, ValidationIssue
 
 
@@ -424,7 +423,7 @@ def _validate_date_field(
     raw_value: str | None,
     issues: list[ValidationIssue],
 ) -> date | None:
-    candidate = iso_value or parse_japanese_date(raw_value)
+    candidate = iso_value.strip() if isinstance(iso_value, str) else iso_value
     if not candidate:
         issues.append(
             ValidationIssue(

@@ -19,6 +19,7 @@ const FILTER_TABS = [
   { key: "ready_for_approval", label: "Ready" },
   { key: "approved", label: "Approved" },
   { key: "registered", label: "Registered" },
+  { key: "rejected", label: "Rejected" },
 ];
 
 export function InvoiceListSidebar({

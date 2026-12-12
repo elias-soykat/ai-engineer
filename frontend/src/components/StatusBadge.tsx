@@ -38,6 +38,11 @@ const STATUS_STYLES: Record<
     classes: "bg-emerald-50 text-emerald-700 border-emerald-200",
     icon: CheckCircle2,
   },
+  registering: {
+    label: "Registering",
+    classes: "bg-sky-50 text-sky-700 border-sky-200",
+    icon: Loader2,
+  },
   registered: {
     label: "Registered",
     classes: "bg-emerald-600 text-white border-emerald-700",
@@ -76,7 +81,11 @@ export function StatusBadge({ status }: { status: string }) {
     <span
       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${cfg.classes}`}
     >
-      <Icon className={`h-3 w-3 ${status === "processing" ? "animate-spin" : ""}`} />
+      <Icon
+        className={`h-3 w-3 ${
+          status === "processing" || status === "registering" ? "animate-spin" : ""
+        }`}
+      />
       {cfg.label}
     </span>
   );

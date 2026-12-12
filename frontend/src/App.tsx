@@ -31,6 +31,7 @@ export function App() {
   const [filterStatus, setFilterStatus] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [banner, setBanner] = useState<{ type: "error" | "success"; text: string } | null>(null);
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [ledgerRecords, setLedgerRecords] = useState<AccountingLedgerRecord[]>([]);
@@ -66,9 +67,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    refreshAll().catch((err) =>
-      setBanner({ type: "error", text: err instanceof Error ? err.message : String(err) })
-    );
+    refreshAll()
+      .catch((err) =>
+        setBanner({ type: "error", text: err instanceof Error ? err.message : String(err) })
+      )
+      .finally(() => setInitialLoading(false));
   }, [refreshAll]);
 
   const handleSelectInvoice = async (id: string) => {
@@ -359,6 +362,11 @@ export function App() {
               }
             />
           </>
+        ) : initialLoading ? (
+          <div className="flex flex-1 items-center justify-center text-sm text-slate-500">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-600" />
+            Loading invoices...
+          </div>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center p-10 text-center">
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 max-w-md shadow-xs">

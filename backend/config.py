@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     upload_dir: Path = BASE_DIR / "data" / "uploads"
     rendered_dir: Path = BASE_DIR / "data" / "rendered"
     sample_invoices_dir: Path = BASE_DIR / "invoices"
+    max_upload_bytes: int = 25 * 1024 * 1024
 
     host: str = "127.0.0.1"
     port: int = 8000
@@ -49,7 +50,12 @@ class Settings(BaseSettings):
     @property
     def is_object_storage_configured(self) -> bool:
         return bool(
-            self.aws_access_key_id and self.aws_secret_access_key and self.aws_endpoint_url_s3
+            self.aws_access_key_id
+            and not self.aws_access_key_id.startswith("your-")
+            and self.aws_secret_access_key
+            and not self.aws_secret_access_key.startswith("your-")
+            and self.aws_endpoint_url_s3
+            and "br-example" not in self.aws_endpoint_url_s3
         )
 
     def ensure_directories(self) -> None:

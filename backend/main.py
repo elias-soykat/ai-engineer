@@ -38,6 +38,7 @@ from backend.services import (
     reject_invoice,
     reprocess_invoice,
     revalidate_invoice,
+    revalidate_matching_siblings,
     to_detail_dto,
     to_summary_dto,
     update_invoice,
@@ -351,6 +352,7 @@ def api_approve_invoice(
         actor=payload.actor,
         review_note=payload.review_note,
         accounting_client=accounting_client,
+        acknowledge_warnings=payload.acknowledge_warnings,
     )
     return to_detail_dto(record)
 
@@ -360,8 +362,15 @@ def api_reject_invoice(
     invoice_id: str,
     payload: RejectRequest,
     db: Annotated[Session, Depends(get_db)],
+    accounting_client: Annotated[AccountingClient, Depends(get_accounting_client)],
 ):
-    record = reject_invoice(db, invoice_id, actor=payload.actor, reason=payload.reason)
+    record = reject_invoice(
+        db,
+        invoice_id,
+        actor=payload.actor,
+        reason=payload.reason,
+        accounting_client=accounting_client,
+    )
     return to_detail_dto(record)
 
 
@@ -389,6 +398,7 @@ def api_approve_and_register(
         actor=payload.actor,
         review_note=payload.review_note,
         accounting_client=accounting_client,
+        acknowledge_warnings=payload.acknowledge_warnings,
     )
     record = register_invoice(
         db, invoice_id, actor=payload.actor, accounting_client=accounting_client
@@ -412,12 +422,26 @@ def api_delete_invoice(
     invoice_id: str,
     db: Annotated[Session, Depends(get_db)],
     storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+    accounting_client: Annotated[AccountingClient, Depends(get_accounting_client)],
 ):
     invoice = get_invoice_or_404(db, invoice_id)
-    if invoice.status == "registered":
-        raise BusinessRuleError("Cannot delete a registered invoice.", 409)
+    if invoice.status in ("registered", "registration_uncertain", "registering"):
+        raise BusinessRuleError(
+            "Cannot delete a registered, in-flight, or pending-reconciliation invoice.",
+            409,
+        )
     refs = [invoice.stored_file_path, *list(invoice.rendered_page_paths or [])]
+    file_sha256 = invoice.file_sha256
+    invoice_number = invoice.invoice_number
     db.delete(invoice)
+    db.flush()
+    revalidate_matching_siblings(
+        db,
+        exclude_invoice_id=invoice_id,
+        file_sha256=file_sha256,
+        invoice_number=invoice_number,
+        accounting_client=accounting_client,
+    )
     db.commit()
     try:
         storage.delete_refs(refs)

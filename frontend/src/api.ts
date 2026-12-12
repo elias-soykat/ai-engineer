@@ -80,11 +80,15 @@ export const api = {
     requestJson<InvoiceDetail>(`/api/invoices/${id}/reprocess`, { method: "POST" }),
   revalidateInvoice: (id: string) =>
     requestJson<InvoiceDetail>(`/api/invoices/${id}/revalidate`, { method: "POST" }),
-  approveInvoice: (id: string, reviewNote?: string) =>
+  approveInvoice: (id: string, reviewNote?: string, acknowledgeWarnings = true) =>
     requestJson<InvoiceDetail>(`/api/invoices/${id}/approve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ actor: "accounting-staff", review_note: reviewNote ?? null }),
+      body: JSON.stringify({
+        actor: "accounting-staff",
+        review_note: reviewNote ?? null,
+        acknowledge_warnings: acknowledgeWarnings,
+      }),
     }),
   rejectInvoice: (id: string, reason: string) =>
     requestJson<InvoiceDetail>(`/api/invoices/${id}/reject`, {
@@ -94,11 +98,15 @@ export const api = {
     }),
   registerInvoice: (id: string) =>
     requestJson<InvoiceDetail>(`/api/invoices/${id}/register`, { method: "POST" }),
-  approveAndRegister: (id: string, reviewNote?: string) =>
+  approveAndRegister: (id: string, reviewNote?: string, acknowledgeWarnings = true) =>
     requestJson<InvoiceDetail>(`/api/invoices/${id}/approve-and-register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ actor: "accounting-staff", review_note: reviewNote ?? null }),
+      body: JSON.stringify({
+        actor: "accounting-staff",
+        review_note: reviewNote ?? null,
+        acknowledge_warnings: acknowledgeWarnings,
+      }),
     }),
   reconcileRegistration: (id: string) =>
     requestJson<InvoiceDetail>(`/api/invoices/${id}/reconcile`, { method: "POST" }),

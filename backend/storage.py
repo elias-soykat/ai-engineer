@@ -103,7 +103,10 @@ class LocalDiskStorage:
 
     def put_bytes(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> str:
         clean_key = key.lstrip("/")
-        target = (self.base_dir / clean_key).resolve()
+        base_resolved = self.base_dir.resolve()
+        target = (base_resolved / clean_key).resolve()
+        if not target.is_relative_to(base_resolved):
+            raise ValueError(f"Unsafe storage key path: {key}")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         return str(target)

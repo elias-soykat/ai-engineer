@@ -77,6 +77,7 @@ export function ReviewWorkbench({
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [showRawAiJson, setShowRawAiJson] = useState(false);
+  const [bankAlterationVerified, setBankAlterationVerified] = useState(false);
 
   useEffect(() => {
     setPartnerCode(invoice.partner_code ?? "");
@@ -89,10 +90,13 @@ export function ReviewWorkbench({
     setLines(invoice.lines.map((l) => ({ ...l })));
     setShowRejectBox(false);
     setRejectReason("");
+    setBankAlterationVerified(false);
   }, [invoice]);
 
   const isLocked =
-    invoice.status === "registered" || invoice.status === "registration_uncertain";
+    invoice.status === "registered" ||
+    invoice.status === "registering" ||
+    invoice.status === "registration_uncertain";
 
   const isDirty = useMemo(() => {
     if ((partnerCode || null) !== (invoice.partner_code || null)) return true;
@@ -130,7 +134,15 @@ export function ReviewWorkbench({
   const liveTotals = useMemo(() => computeInvoiceTotals(lines), [lines]);
   const errors = invoice.validation_issues.filter((i) => i.severity === "error");
   const warnings = invoice.validation_issues.filter((i) => i.severity === "warning");
-  const canApprove = !isLocked && !isDirty && errors.length === 0 && invoice.status !== "failed";
+  const requiresBankVerification =
+    invoice.has_bank_detail_alteration ||
+    warnings.some((w) => w.code === "BANK_DETAIL_ALTERATION");
+  const canApprove =
+    !isLocked &&
+    !isDirty &&
+    errors.length === 0 &&
+    invoice.status !== "failed" &&
+    (!requiresBankVerification || bankAlterationVerified);
 
   const buildEditPayload = () => ({
     partner_code: partnerCode.trim() || null,
@@ -272,7 +284,9 @@ export function ReviewWorkbench({
                       ? "Save your edits before approving"
                       : errors.length > 0
                         ? "Resolve blocking validation errors before approving"
-                        : "Approve invoice"
+                        : requiresBankVerification && !bankAlterationVerified
+                          ? "Verify altered bank transfer details against trusted supplier records first"
+                          : "Approve invoice"
                   }
                   className="inline-flex items-center gap-1 rounded-lg border border-emerald-600 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-40"
                 >
@@ -287,7 +301,9 @@ export function ReviewWorkbench({
                       ? "Save your edits first"
                       : errors.length > 0
                         ? "Resolve blocking validation errors before registering"
-                        : "Approve and register into Accounting API"
+                        : requiresBankVerification && !bankAlterationVerified
+                          ? "Verify altered bank transfer details against trusted supplier records first"
+                          : "Approve and register into Accounting API"
                   }
                   className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
                 >
@@ -613,6 +629,22 @@ export function ReviewWorkbench({
               </div>
             )}
 
+            {requiresBankVerification && !isLocked && invoice.status !== "approved" && invoice.status !== "rejected" && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2.5 text-xs text-orange-950">
+                <input
+                  type="checkbox"
+                  checked={bankAlterationVerified}
+                  onChange={(e) => setBankAlterationVerified(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-orange-400 text-orange-600 focus:ring-orange-500"
+                />
+                <span>
+                  <strong>Mandatory Bank Verification:</strong> I have verified the handwritten/altered
+                  bank transfer details (お振込先) against trusted supplier master records before
+                  approving payment.
+                </span>
+              </label>
+            )}
+
             {/* Editable Line Items Table */}
             <div className="rounded-xl border border-slate-200 overflow-hidden">
               <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3.5 py-2">
@@ -640,7 +672,7 @@ export function ReviewWorkbench({
                       <th className="px-2 py-2 w-16">Qty</th>
                       <th className="px-2 py-2 w-20">Unit</th>
                       <th className="px-2 py-2 w-24">Unit Price</th>
-                      <th className="px-2 py-2 w-20">Tax</th>
+                      <th className="px-2 py-2 w-28 min-w-[104px]">Tax</th>
                       <th className="px-2 py-2 w-28 text-right">Amount (¥)</th>
                       {!isLocked && <th className="px-2 py-2 w-8" />}
                     </tr>

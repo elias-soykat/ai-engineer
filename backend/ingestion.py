@@ -84,20 +84,24 @@ def ingest_bytes(
         raise ValueError(
             f"Unsupported file type '{ext}'. Supported: PDF, JPG, PNG, WEBP, TIFF, BMP."
         )
+    if not content:
+        raise ValueError(f"File '{filename}' is empty.")
+    if len(content) > settings.max_upload_bytes:
+        raise ValueError(
+            f"File '{filename}' exceeds maximum allowed size ({settings.max_upload_bytes // (1024 * 1024)} MB)."
+        )
 
     file_sha256 = compute_sha256(content)
     content_type = mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
-    stored_ref = store.put_bytes(
-        f"invoices/{invoice_id}/original/{safe_name}",
-        content,
-        content_type=content_type,
-    )
 
     rendered_refs: list[str] = []
     rendered_bytes: list[bytes] = []
 
     if ext in SUPPORTED_PDF_EXTS:
-        doc = pymupdf.open(stream=content, filetype="pdf")
+        try:
+            doc = pymupdf.open(stream=content, filetype="pdf")
+        except Exception as exc:
+            raise ValueError(f"Invalid or corrupted PDF file '{filename}': {exc}") from exc
         try:
             page_count = len(doc)
             if page_count == 0:
@@ -108,22 +112,21 @@ def ingest_bytes(
             matrix = pymupdf.Matrix(PDF_RENDER_SCALE, PDF_RENDER_SCALE)
 
             for idx, page in enumerate(doc, start=1):
-                raw_text = (page.get_text("text") or "").strip()
-                non_ws_len = len(re.sub(r"\s+", "", raw_text))
-                if non_ws_len >= 20:
-                    pages_with_text += 1
-                if raw_text:
-                    page_texts.append(f"--- Page {idx} of {page_count} ---\n{raw_text}")
+                try:
+                    raw_text = (page.get_text("text") or "").strip()
+                    non_ws_len = len(re.sub(r"\s+", "", raw_text))
+                    if non_ws_len >= 20:
+                        pages_with_text += 1
+                    if raw_text:
+                        page_texts.append(f"--- Page {idx} of {page_count} ---\n{raw_text}")
 
-                pix = page.get_pixmap(matrix=matrix, alpha=False)
-                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                png_data = _encode_png(_prepare_pil_image(img))
-                ref = store.put_bytes(
-                    f"invoices/{invoice_id}/pages/page_{idx}.png",
-                    png_data,
-                    content_type="image/png",
-                )
-                rendered_refs.append(ref)
+                    pix = page.get_pixmap(matrix=matrix, alpha=False)
+                    img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                    png_data = _encode_png(_prepare_pil_image(img))
+                except Exception as exc:
+                    raise ValueError(
+                        f"Failed to render page {idx} of PDF '{filename}': {exc}"
+                    ) from exc
                 rendered_bytes.append(png_data)
 
             if pages_with_text == page_count:
@@ -137,18 +140,29 @@ def ingest_bytes(
         finally:
             doc.close()
     else:
-        with Image.open(BytesIO(content)) as raw_img:
-            png_data = _encode_png(_prepare_pil_image(raw_img))
-            ref = store.put_bytes(
-                f"invoices/{invoice_id}/pages/page_1.png",
-                png_data,
-                content_type="image/png",
-            )
-            rendered_refs.append(ref)
-            rendered_bytes.append(png_data)
+        try:
+            with Image.open(BytesIO(content)) as raw_img:
+                raw_img.load()
+                png_data = _encode_png(_prepare_pil_image(raw_img))
+        except Exception as exc:
+            raise ValueError(f"Invalid or corrupted image file '{filename}': {exc}") from exc
+        rendered_bytes.append(png_data)
         page_count = 1
         source_type = "image"
         extracted_text = None
+
+    stored_ref = store.put_bytes(
+        f"invoices/{invoice_id}/original/{safe_name}",
+        content,
+        content_type=content_type,
+    )
+    for idx, png_data in enumerate(rendered_bytes, start=1):
+        ref = store.put_bytes(
+            f"invoices/{invoice_id}/pages/page_{idx}.png",
+            png_data,
+            content_type="image/png",
+        )
+        rendered_refs.append(ref)
 
     return IngestedDocument(
         source_filename=Path(filename).name,

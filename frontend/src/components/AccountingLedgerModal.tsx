@@ -26,6 +26,7 @@ export function AccountingLedgerModal({ open, onClose, records, loading }: Props
           </div>
           <button
             onClick={onClose}
+            aria-label="Close modal"
             className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
           >
             <X className="h-4 w-4" />

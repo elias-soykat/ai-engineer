@@ -3,9 +3,10 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+import unicodedata
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from backend.accounting_client import (
@@ -96,6 +97,12 @@ def _naive_utc(dt: datetime | None) -> datetime:
     return dt.replace(tzinfo=None) if dt.tzinfo else dt
 
 
+def _normalize_invoice_number(value: str | None) -> str:
+    if not value:
+        return ""
+    return unicodedata.normalize("NFKC", value).strip().upper()
+
+
 def detect_duplicates(
     db: Session,
     invoice: InvoiceRecord,
@@ -118,6 +125,8 @@ def detect_duplicates(
             other.status in ("approved", "registered", "registration_uncertain")
             or (_naive_utc(other.created_at), other.id) < (_naive_utc(invoice.created_at), invoice.id)
         )
+        inv_num_norm = _normalize_invoice_number(invoice.invoice_number)
+        other_num_norm = _normalize_invoice_number(other.invoice_number)
         if other.file_sha256 == invoice.file_sha256:
             is_local = True
             matches.append(
@@ -133,7 +142,7 @@ def detect_duplicates(
                     blocks_registration=other_is_primary_or_settled,
                 )
             )
-        elif invoice.invoice_number and other.invoice_number == invoice.invoice_number:
+        elif inv_num_norm and other_num_norm == inv_num_norm:
             if invoice.partner_code and other.partner_code == invoice.partner_code:
                 is_local = True
                 matches.append(
@@ -199,12 +208,15 @@ def revalidate_invoice(
     *,
     partners: list[PartnerInfo] | None = None,
     tax_rates: dict[str, float] | None = None,
+    accounting_reachable: bool | None = None,
     update_status: bool = True,
 ) -> list[ValidationIssue]:
     """Run deterministic financial calculation, duplicate check, and rule validation."""
     if partners is None:
-        partners, accounting_reachable = _load_partners_safe(accounting_client)
-    else:
+        partners, loaded_reachable = _load_partners_safe(accounting_client)
+        if accounting_reachable is None:
+            accounting_reachable = loaded_reachable
+    elif accounting_reachable is None:
         accounting_reachable = True
 
     if tax_rates is None:
@@ -271,6 +283,7 @@ def revalidate_invoice(
 
     if update_status and invoice.status not in (
         "approved",
+        "registering",
         "registered",
         "rejected",
         "registration_uncertain",
@@ -419,7 +432,7 @@ def import_and_process_invoice(
     invoice.ai_processing_ms = extraction.processing_ms
     invoice.extraction_error = None
 
-    partners, _ = _load_partners_safe(accounting_client)
+    partners, accounting_reachable = _load_partners_safe(accounting_client)
     tax_rates = _load_tax_rates_safe(accounting_client)
     _apply_extraction_to_invoice(invoice, extraction.extracted, partners)
 
@@ -447,6 +460,7 @@ def import_and_process_invoice(
         accounting_client,
         partners=partners,
         tax_rates=tax_rates,
+        accounting_reachable=accounting_reachable,
         update_status=True,
     )
     add_audit_event(
@@ -477,8 +491,8 @@ def reprocess_invoice(
 ) -> InvoiceRecord:
     """Re-run AI extraction and validation on an existing uploaded document."""
     invoice = get_invoice_or_404(db, invoice_id)
-    if invoice.status in ("registered", "registration_uncertain"):
-        raise BusinessRuleError("Cannot reprocess a registered or pending-reconciliation invoice.", 409)
+    if invoice.status in ("registered", "registration_uncertain", "registering"):
+        raise BusinessRuleError("Cannot reprocess a registered, in-flight, or pending-reconciliation invoice.", 409)
 
     store = storage or get_storage(settings)
     page_bytes = [store.get_bytes(ref) for ref in invoice.rendered_page_paths]
@@ -500,14 +514,20 @@ def reprocess_invoice(
     invoice.reviewed_by = None
     invoice.reviewed_at = None
 
-    partners, _ = _load_partners_safe(accounting_client)
+    partners, accounting_reachable = _load_partners_safe(accounting_client)
     tax_rates = _load_tax_rates_safe(accounting_client)
     _apply_extraction_to_invoice(invoice, extraction.extracted, partners)
     invoice.status = "processing"
 
     add_audit_event(db, invoice.id, "reprocessed", actor, "Re-ran AI extraction and validation.")
     revalidate_invoice(
-        db, invoice, accounting_client, partners=partners, tax_rates=tax_rates, update_status=True
+        db,
+        invoice,
+        accounting_client,
+        partners=partners,
+        tax_rates=tax_rates,
+        accounting_reachable=accounting_reachable,
+        update_status=True,
     )
     db.commit()
     return get_invoice_or_404(db, invoice.id)
@@ -521,13 +541,13 @@ def update_invoice(
 ) -> InvoiceRecord:
     """Apply human corrections to invoice fields/lines while preserving AI originals and recording diffs."""
     invoice = get_invoice_or_404(db, invoice_id)
-    if invoice.status in ("registered", "registration_uncertain"):
+    if invoice.status in ("registered", "registration_uncertain", "registering"):
         raise BusinessRuleError(
-            "Cannot edit an invoice that is already registered or awaiting timeout reconciliation.",
+            "Cannot edit an invoice that is already registered, in flight, or awaiting timeout reconciliation.",
             409,
         )
 
-    partners, _ = _load_partners_safe(accounting_client)
+    partners, accounting_reachable = _load_partners_safe(accounting_client)
     partner_by_code = {p.partner_code: p for p in partners}
     diffs: dict[str, dict[str, Any]] = {}
 
@@ -540,14 +560,15 @@ def update_invoice(
     if payload.partner_code is not None:
         new_code = payload.partner_code.strip() or None
         track_change("partner_code", new_code)
-        if new_code and new_code in partner_by_code:
-            invoice.partner_name = partner_by_code[new_code].name
-            invoice.supplier_match_status = "manual_selected"
-            invoice.supplier_match_score = 100.0
-        elif not new_code:
-            invoice.partner_name = None
-            invoice.supplier_match_status = "no_match"
-            invoice.supplier_match_score = 0.0
+        if "partner_code" in diffs:
+            if new_code and new_code in partner_by_code:
+                invoice.partner_name = partner_by_code[new_code].name
+                invoice.supplier_match_status = "manual_selected"
+                invoice.supplier_match_score = 100.0
+            else:
+                invoice.partner_name = None
+                invoice.supplier_match_status = "no_match"
+                invoice.supplier_match_score = 0.0
 
     if payload.invoice_number is not None:
         track_change("invoice_number", payload.invoice_number.strip() or None)
@@ -621,7 +642,13 @@ def update_invoice(
 
     tax_rates = _load_tax_rates_safe(accounting_client)
     revalidate_invoice(
-        db, invoice, accounting_client, partners=partners, tax_rates=tax_rates, update_status=True
+        db,
+        invoice,
+        accounting_client,
+        partners=partners,
+        tax_rates=tax_rates,
+        accounting_reachable=accounting_reachable,
+        update_status=True,
     )
 
     if diffs:
@@ -646,11 +673,14 @@ def approve_invoice(
     actor: str,
     review_note: str | None,
     accounting_client: AccountingClient,
+    acknowledge_warnings: bool = True,
 ) -> InvoiceRecord:
     """Approve a validated invoice for accounting registration."""
     invoice = get_invoice_or_404(db, invoice_id)
     if invoice.status == "registered":
         raise BusinessRuleError("Invoice is already registered.", 409)
+    if invoice.status == "registering":
+        raise BusinessRuleError("Invoice registration is currently in progress.", 409)
     if invoice.status == "registration_uncertain":
         raise BusinessRuleError(
             "Invoice has an uncertain registration attempt; reconcile with accounting API first.",
@@ -665,6 +695,14 @@ def approve_invoice(
             "Cannot approve invoice with unresolved validation errors.",
             status_code=422,
             details={"errors": [e.model_dump() for e in blocking]},
+        )
+    warnings = [i for i in issues if i.severity == "warning"]
+    if warnings and not acknowledge_warnings:
+        db.commit()
+        raise BusinessRuleError(
+            "Validation warnings (such as bank detail alterations or handwriting) must be explicitly acknowledged before approval.",
+            status_code=422,
+            details={"warnings": [w.model_dump() for w in warnings]},
         )
 
     invoice.status = "approved"
@@ -685,17 +723,55 @@ def approve_invoice(
     return get_invoice_or_404(db, invoice.id)
 
 
+def revalidate_matching_siblings(
+    db: Session,
+    *,
+    exclude_invoice_id: str,
+    file_sha256: str,
+    invoice_number: str | None,
+    accounting_client: AccountingClient,
+) -> None:
+    """Revalidate remaining local invoices that may have been blocked as duplicates of a rejected/deleted record."""
+    norm_num = _normalize_invoice_number(invoice_number)
+    candidates = db.scalars(
+        select(InvoiceRecord)
+        .options(
+            selectinload(InvoiceRecord.lines),
+            selectinload(InvoiceRecord.audit_events),
+            selectinload(InvoiceRecord.registration_attempts),
+        )
+        .where(
+            InvoiceRecord.id != exclude_invoice_id,
+            InvoiceRecord.status != "rejected",
+        )
+    ).all()
+    partners, accounting_reachable = _load_partners_safe(accounting_client)
+    tax_rates = _load_tax_rates_safe(accounting_client)
+    for sib in candidates:
+        if sib.file_sha256 == file_sha256 or (norm_num and _normalize_invoice_number(sib.invoice_number) == norm_num):
+            revalidate_invoice(
+                db,
+                sib,
+                accounting_client,
+                partners=partners,
+                tax_rates=tax_rates,
+                accounting_reachable=accounting_reachable,
+                update_status=True,
+            )
+
+
 def reject_invoice(
     db: Session,
     invoice_id: str,
     *,
     actor: str,
     reason: str,
+    accounting_client: AccountingClient | None = None,
 ) -> InvoiceRecord:
     """Reject an invoice so it cannot be registered."""
     invoice = get_invoice_or_404(db, invoice_id)
-    if invoice.status == "registered":
-        raise BusinessRuleError("Cannot reject an already registered invoice.", 409)
+    if invoice.status in ("registered", "registering", "registration_uncertain"):
+        raise BusinessRuleError("Cannot reject a registered, in-flight, or pending-reconciliation invoice.", 409)
 
     invoice.status = "rejected"
     invoice.reviewed_by = actor
@@ -710,6 +786,15 @@ def reject_invoice(
         f"Rejected invoice: {reason}",
         {"reason": reason},
     )
+    db.flush()
+    if accounting_client is not None:
+        revalidate_matching_siblings(
+            db,
+            exclude_invoice_id=invoice.id,
+            file_sha256=invoice.file_sha256,
+            invoice_number=invoice.invoice_number,
+            accounting_client=accounting_client,
+        )
     db.commit()
     return get_invoice_or_404(db, invoice.id)
 
@@ -754,6 +839,11 @@ def register_invoice(
             f"Invoice is already registered (accounting_id={invoice.accounting_id}).",
             409,
         )
+    if invoice.status == "registering":
+        raise BusinessRuleError(
+            "Invoice registration is already in progress.",
+            409,
+        )
     if invoice.status == "registration_uncertain":
         raise BusinessRuleError(
             "Previous registration timed out with unknown outcome. Reconcile before retrying.",
@@ -775,6 +865,24 @@ def register_invoice(
             status_code=422,
             details={"errors": [e.model_dump() for e in blocking]},
         )
+
+    # Atomically claim the invoice for registration so concurrent requests cannot double-POST
+    claim = db.execute(
+        update(InvoiceRecord)
+        .where(
+            InvoiceRecord.id == invoice.id,
+            InvoiceRecord.status.in_(("approved", "registration_failed")),
+            InvoiceRecord.accounting_id.is_(None),
+        )
+        .values(status="registering")
+    )
+    if claim.rowcount != 1:
+        db.rollback()
+        raise BusinessRuleError(
+            "Invoice registration is already in progress or already completed.",
+            409,
+        )
+    invoice.status = "registering"
 
     payload = build_accounting_payload(invoice)
     attempt = RegistrationAttemptRecord(
@@ -917,7 +1025,7 @@ def reconcile_registration(
         if latest_attempt and latest_attempt.status in ("pending", "timeout_uncertain"):
             latest_attempt.status = "reconciled_not_found"
             latest_attempt.completed_at = utcnow()
-        if invoice.status == "registration_uncertain":
+        if invoice.status in ("registration_uncertain", "registering"):
             invoice.status = "approved"
         add_audit_event(
             db,
