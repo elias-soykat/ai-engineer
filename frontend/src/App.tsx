@@ -165,12 +165,16 @@ export function App() {
 
   const totalCost = invoices.reduce((acc, i) => acc + (i.ai_estimated_cost_usd ?? 0), 0);
   const registeredCount = invoices.filter((i) => i.status === "registered").length;
+  const rejectedCount = invoices.filter((i) => i.status === "rejected").length;
   const needsReviewCount = invoices.filter((i) =>
     ["needs_review", "failed", "registration_failed", "registration_uncertain"].includes(i.status)
   ).length;
   const readyCount = invoices.filter((i) =>
     ["ready_for_approval", "approved"].includes(i.status)
   ).length;
+  const ledgerMismatch =
+    Boolean(health?.accounting_api.reachable) &&
+    (health?.accounting_api.registered_invoices ?? 0) !== registeredCount;
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
@@ -193,6 +197,7 @@ export function App() {
                   <span className="text-amber-700 font-medium">Review: {needsReviewCount}</span>
                   <span className="text-indigo-700 font-medium">Ready/Approved: {readyCount}</span>
                   <span className="text-emerald-700 font-medium">Registered: {registeredCount}</span>
+                  <span className="text-slate-600 font-medium">Rejected: {rejectedCount}</span>
                   <span>AI Cost: ${totalCost.toFixed(4)}</span>
                 </>
               )}
@@ -204,10 +209,17 @@ export function App() {
           {health && (
             <>
               <span
+                title={
+                  ledgerMismatch
+                    ? `Accounting API (in-memory) currently holds ${health.accounting_api.registered_invoices ?? 0} invoice(s), while local queue shows ${registeredCount} registered.`
+                    : undefined
+                }
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
-                  health.accounting_api.reachable
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : "border-rose-200 bg-rose-50 text-rose-700"
+                  !health.accounting_api.reachable
+                    ? "border-rose-200 bg-rose-50 text-rose-700"
+                    : ledgerMismatch
+                      ? "border-amber-200 bg-amber-50 text-amber-800"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-700"
                 }`}
               >
                 <Database className="h-3.5 w-3.5" />

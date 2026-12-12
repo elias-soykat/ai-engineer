@@ -86,24 +86,24 @@ All 12 sample invoices were processed live via `gpt-4.1-mini` (`responses.parse`
 
 | Invoice | Result | How you handled it |
 |---|---|---|
-| `invoice_01.pdf` | Registered (`YM-2026-0107`, `P-1001`, ¥334,400) | Extracted non-embedded CID text layer via PyMuPDF + image; matched `T1010001000101` (`8.7s`, `$0.00260`). |
-| `invoice_02.pdf` | Registered (`OSK-26-0112`, `P-1004`, ¥1,560,988) | Ingested both pages and extracted all 26 lines accurately (`24.7s`, `$0.00553`). |
-| `invoice_03.pdf` | Registered (`TF-2026-0115`, `P-1003`, ¥125,357) | Mixed `T08` (¥75,840 -> ¥6,067) + `T10` (¥39,500 -> ¥3,950) floored per code (`8.2s`, `$0.00270`). |
-| `invoice_04.jpg` | Registered (`SATO-260118`, `P-1002`, ¥240,900) | Normalized `2026/01/18` and `¥` amounts (`6.6s`, `$0.00241`). |
-| `invoice_05.jpg` | Registered (`MIT-2026-011`, `P-1005`, ¥436,700) | Accepted lump-sum `式` lines with `quantity=null`, `unit_price=null` (`12.1s`, `$0.00252`). |
-| `invoice_06.jpg` | Registered (`YM-2026-0122`, `P-1001`, ¥102,300) | Matched alias `ヤマダ製作所` + `T1010001000101` to `P-1001` (`5.8s`, `$0.00241`). |
-| `invoice_07.jpg` | **Blocked** (`YM-2026-0107`, `P-1001`, ¥334,400) | Cross-format duplicate of `invoice_01.pdf` blocked (`HTTP 422`, `DUPLICATE_INVOICE_DETECTED`, `11.4s`, `$0.00245`). |
-| `invoice_08.jpg` | Needs Review -> Registered (`TF-2026-0125`, `P-1003`, ¥118,936) | Mixed 8%/10% tax; flagged `BANK_DETAIL_ALTERATION` & `HANDWRITING_DETECTED` (`5 に変更`) for manual review (`5.4s`, `$0.00246`). |
-| `invoice_09.pdf` | **Blocked** (`OSK-26-0128`, `P-1004`, ¥147,497 vs ¥147,496) | Scanned PDF rendered to PNG; `PRINTED_TOTAL_MISMATCH` (+1 JPY) blocked approval/registration (`HTTP 422`, `5.7s`, `$0.00240`). |
-| `invoice_10.jpg` | **Blocked** (`SSL-2026-0203`, Unregistered, ¥214,280) | `新星ロジスティクス株式会社` (`T9090009000909`) not in `GET /partners`; `PARTNER_UNMATCHED` blocked approval/registration (`HTTP 422`, `6.3s`, `$0.00242`). |
-| `invoice_11.jpg` | Registered (`SATO-260205`, `P-1002`, ¥125,070) | Deterministic Wareki conversion: `令和8年2月5日` -> `2026-02-05`, `令和8年3月31日` -> `2026-03-31` (`7.4s`, `$0.00242`). |
-| `invoice_12.jpg` | Registered (`MIT-2026-014`, `P-1005`, ¥594,000) | Parsed `△ 30,000` discount as `-30000` with `NEGATIVE_LINE_AMOUNT` warning (`6.0s`, `$0.00249`). |
+| `invoice_01.pdf` | Registered (`YM-2026-0107`, `P-1001`, ¥334,400) | Extracted non-embedded CID text layer via PyMuPDF + image; matched `T1010001000101` (`9.29s`, `$0.00260`). |
+| `invoice_02.pdf` | Registered (`OSK-26-0112`, `P-1004`, ¥1,560,988) | Ingested both pages and extracted all 26 lines accurately (`19.88s`, `$0.00552`). |
+| `invoice_03.pdf` | Registered (`TF-2026-0115`, `P-1003`, ¥125,357) | Mixed `T08` (¥75,840 -> ¥6,067) + `T10` (¥39,500 -> ¥3,950) floored per code (`6.78s`, `$0.00268`). |
+| `invoice_04.jpg` | Registered (`SATO-260118`, `P-1002`, ¥240,900) | Normalized `2026/01/18` and `¥` amounts (`7.88s`, `$0.00241`). |
+| `invoice_05.jpg` | Registered (`MIT-2026-011`, `P-1005`, ¥436,700) | Accepted lump-sum `式` lines with `quantity=null`, `unit_price=null` (`9.94s`, `$0.00250`). |
+| `invoice_06.jpg` | Registered (`YM-2026-0122`, `P-1001`, ¥102,300) | Matched alias `ヤマダ製作所` + `T1010001000101` to `P-1001` (`7.25s`, `$0.00241`). |
+| `invoice_07.jpg` | **Blocked** (`YM-2026-0107`, `P-1001`, ¥334,400) | Cross-format duplicate of `invoice_01.pdf` blocked (`HTTP 422`, `DUPLICATE_INVOICE_DETECTED`, `6.23s`, `$0.00222`). |
+| `invoice_08.jpg` | Needs Review -> Registered (`TF-2026-0125`, `P-1003`, ¥118,936) | Mixed 8%/10% tax; flagged `BANK_DETAIL_ALTERATION` & `HANDWRITING_DETECTED` (`1234567 5 に変更`) requiring manual bank verification (`7.11s`, `$0.00247`). |
+| `invoice_09.pdf` | **Blocked -> Rejected** (`OSK-26-0128`, `P-1004`, ¥147,497 vs ¥147,496) | Scanned PDF rendered to PNG; `PRINTED_TOTAL_MISMATCH` (+1 JPY) blocked approval/registration (`HTTP 422`) and was rejected by reviewer (`6.40s`, `$0.00240`). |
+| `invoice_10.jpg` | **Blocked** (`SSL-2026-0203`, Unregistered, ¥214,280) | `新星ロジスティクス株式会社` (`T9090009000909`) not in `GET /partners`; `PARTNER_UNMATCHED` blocked approval/registration (`HTTP 422`, `10.80s`, `$0.00242`). |
+| `invoice_11.jpg` | Registered (`SATO-260205`, `P-1002`, ¥125,070) | Deterministic Wareki conversion: `令和8年2月5日` -> `2026-02-05`, `令和8年3月31日` -> `2026-03-31` (`7.32s`, `$0.00242`). |
+| `invoice_12.jpg` | Registered (`MIT-2026-014`, `P-1005`, ¥594,000) | Parsed `△ 30,000` discount as `-30000` with `NEGATIVE_LINE_AMOUNT` warning (`7.79s`, `$0.00249`). |
 
 ## 7. Cost, limits, and risk in production
 
-- **Cost per invoice**: Observed across the 12 sample invoices using `gpt-4.1-mini` (`$0.40`/1M input tokens, `$1.60`/1M output tokens): **`$0.0328` total / `$0.00273` average per invoice** (ranging from `$0.00240` for a 1-page scan to `$0.00553` for the 2-page 26-line `invoice_02.pdf`).
-- **Monthly cost at 1,000 invoices per month**: **~\$2.73 / month** in OpenAI API spend (assuming a similar mix of 1–2 page invoices).
-- **Processing time per invoice**: Observed **`9.0s` average** across the 12 invoices (`5.4s`–`12.1s` for 1-page invoices, `24.7s` for 2-page 26-line `invoice_02.pdf`). Validation/reconciliation against `accounting_api.py` took `1.59s` across all 12 invoices (`~0.13s`/invoice) once configured to use `127.0.0.1` (avoiding Windows IPv6 `localhost` fallback delays). Note: faint blue office stamps (`受領 1/20 経理` on `invoice_04.jpg`, `至急` on `invoice_08.jpg`) were not consistently flagged as handwriting, so human visual review remains essential.
+- **Cost per invoice**: Observed across the 12 sample invoices using `gpt-4.1-mini` (`$0.40`/1M input tokens, `$1.60`/1M output tokens): **`$0.0325` total (`$0.032537`) / `$0.00271` average per invoice** (ranging from `$0.00222` for a 1-page scan to `$0.00552` for the 2-page 26-line `invoice_02.pdf`).
+- **Monthly cost at 1,000 invoices per month**: **~\$2.71 / month** in OpenAI API spend (assuming a similar mix of 1–2 page invoices).
+- **Processing time per invoice**: Observed **`8.89s` average** across the 12 invoices (`6.23s`–`10.80s` for 1-page invoices, `19.88s` for 2-page 26-line `invoice_02.pdf`). Local accounting API validation/reconciliation against `accounting_api.py` runs in milliseconds once configured to use `127.0.0.1` (avoiding Windows IPv6 `localhost` fallback delays). Note: faint blue office stamps (`受領 1/20 経理` on `invoice_04.jpg`, `至急` on `invoice_08.jpg`) were not consistently flagged as handwriting, so human visual review remains essential.
 - **Where this breaks first**:
   1. **Synchronous HTTP uploads** at month-end spikes (50+ invoices uploaded simultaneously) will hit browser/request timeouts and OpenAI rate limits (`429`).
   2. **SQLite single-writer lock** under concurrent multi-worker deployments.
