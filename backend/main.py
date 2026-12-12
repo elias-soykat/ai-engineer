@@ -2,7 +2,6 @@
 
 from contextlib import asynccontextmanager
 import mimetypes
-from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
 

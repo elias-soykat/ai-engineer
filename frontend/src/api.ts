@@ -2,7 +2,6 @@ import type {
   AccountingLedgerRecord,
   HealthStatus,
   InvoiceDetail,
-  InvoiceLine,
   InvoiceSummary,
   PartnerInfo,
 } from "./types";
@@ -113,7 +112,3 @@ export const api = {
   deleteInvoice: (id: string) =>
     requestJson<{ deleted: string }>(`/api/invoices/${id}`, { method: "DELETE" }),
 };
-
-export function toEditableLines(lines: InvoiceLine[]) {
-  return lines.map((l) => ({ ...l }));
-}

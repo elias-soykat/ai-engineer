@@ -4,29 +4,32 @@ AI-powered Japanese invoice intake, deterministic financial verification, human 
 
 ## Architecture
 
-- **Backend**: Python 3.14, FastAPI, Pydantic v2, SQLAlchemy 2.0, SQLite, HTTPX
+- **Backend**: Python 3.11+ (tested on 3.14), FastAPI, Pydantic v2, SQLAlchemy 2.0, SQLite (default; optional Neon Postgres + S3 storage via `.env`), HTTPX
 - **AI & Document Processing**: OpenAI Responses API (`responses.parse` with Pydantic Structured Outputs), PyMuPDF (multi-page PDF text + rendering), Pillow (EXIF/image preprocessing), RapidFuzz (supplier matching)
 - **Frontend**: React, TypeScript, Vite, Tailwind CSS, Lucide icons
 - **Accounting System**: Provided `accounting_api.py` (unmodified, listening on `http://localhost:8080`)
 - **Tests**: Pytest, Respx, Vitest
 
-## Prerequisites (Windows)
+## Prerequisites
 
 - Python 3.11+ (tested on Python 3.14)
-- Node.js 20+ and npm (only required if rebuilding the frontend; pre-built assets live in `frontend/dist/`)
+- Node.js 20+ and npm (required to build `frontend/dist/` on a fresh Git clone)
 - An OpenAI API key (`OPENAI_API_KEY`)
 
-## Setup (Windows PowerShell)
+## Setup
 
 1. **Create and activate the virtual environment, then install Python dependencies:**
 
 ```powershell
+# Windows PowerShell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-2. **Build the frontend (optional if `frontend/dist` already exists):**
+*(macOS / Linux: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`)*
+
+2. **Build the frontend (required on a fresh Git clone; skip if `frontend/dist/` already exists):**
 
 ```powershell
 cd frontend
@@ -47,6 +50,8 @@ Edit `.env` and set your `OPENAI_API_KEY`:
 OPENAI_API_KEY=sk-...
 OPENAI_MODEL=gpt-4.1-mini
 ```
+
+By default, `.env.example` runs locally with zero-config SQLite (`data/invoice_intake.db`) and local disk storage. Optional Neon Postgres (`DATABASE_URL` / `DATABASE_URL_UNPOOLED`) and Neon Object Storage (`AWS_*`) variables remain commented out for optional cloud deployments.
 
 ## Single-Command Startup
 

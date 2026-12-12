@@ -3,7 +3,7 @@
 - Name: Elias Soykat
 - Submission date (YYYY-MM-DD): 2026-12-12
 - Hours actually spent: 10
-- Repository / how to run it: `python run.py` (see `README.md` for Windows setup)
+- Repository / how to run it: `python run.py` (see `README.md` for setup)
 
 ## 1. Understanding the request
 
@@ -55,7 +55,7 @@ What I set out to build is not "AI auto-posts invoices into accounting," because
 **Key trade-offs & alternatives rejected**
 
 - **OpenAI Responses API (`gpt-4.1-mini`) with vision + PDF text layer vs. standalone OCR (Tesseract/PaddleOCR) + text LLM**: Japanese invoices vary wildly in table layout, stamps (`受領`, `至急`), triangle negative notation (`△ 30,000`), and handwritten edits (`invoice_08.jpg`). Passing both high-detail page images and PyMuPDF's text layer solves both scanned documents and ReportLab PDFs whose non-embedded `/HeiseiKakuGo-W5` CID fonts render blank in rasterizers, with zero local OCR binary dependencies on Windows.
-- **SQLite + SQLAlchemy 2.0 vs. PostgreSQL**: Zero-install local persistence supporting `python run.py` out of the box, while keeping relational separation between `invoices`, `invoice_lines`, `audit_events`, and `registration_attempts`.
+- **SQLite + SQLAlchemy 2.0 vs. PostgreSQL**: Zero-install local SQLite persistence (`data/invoice_intake.db`) + local file storage by default so `python run.py` works out of the box, with optional environment-driven Neon Postgres + S3 object storage support (`DATABASE_URL`, `AWS_*`) for cloud deployments, while keeping relational separation between `invoices`, `invoice_lines`, `audit_events`, and `registration_attempts`.
 - **RapidFuzz + deterministic rules vs. LLM-only supplier matching**: Prevents LLM hallucination of `partner_code`s and enforces explicit confidence thresholds (`fuzzy_uncertain` and `no_match` never auto-select a partner).
 
 ## 5. How you used AI, and how you checked it
